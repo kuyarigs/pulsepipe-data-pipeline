@@ -149,3 +149,44 @@ def test_empty_input_has_complete_quality_rate_and_empty_profile(tmp_path):
     assert report["quality_rate"] == 100.0
     assert report["profile"]["amounts_by_currency"] == {}
     assert report["profile"]["records_by_source"] == {}
+
+
+
+def test_custom_contract_controls_currency_scale_and_negative_amounts(tmp_path):
+    source = write_csv(
+        tmp_path / "orders.csv",
+        "r1,c1,2026-01-01,10,PHP,web\n"
+        "r2,c2,2026-01-02,-2,USD,web\n"
+        "r3,c3,2026-01-03,1.25,PHP,web\n",
+    )
+    contract = tmp_path / "contract.json"
+    contract.write_text(json.dumps({
+        "allowed_currencies": ["PHP"],
+        "amount_scale": 0,
+        "allow_negative_amounts": True,
+        "max_record_id_length": 12,
+        "max_customer_id_length": 12,
+    }), encoding="utf-8")
+
+    report = run_pipeline(source, tmp_path / "out", contract_path=contract)
+    assert report["accepted_records"] == 2
+    assert report["quarantined_records"] == 1
+    assert report["quarantine_reason_counts"] == {"amount": 1}
+
+
+def test_invalid_contract_setting_is_rejected(tmp_path):
+    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10,PHP,web\n")
+    contract = tmp_path / "contract.json"
+    contract.write_text(json.dumps({"amount_scale": 3}), encoding="utf-8")
+
+    with pytest.raises(InputFormatError, match="amount_scale"):
+        run_pipeline(source, tmp_path / "out", contract_path=contract)
+
+
+def test_unknown_contract_setting_is_rejected(tmp_path):
+    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10,PHP,web\n")
+    contract = tmp_path / "contract.json"
+    contract.write_text(json.dumps({"allow_any_currency": True}), encoding="utf-8")
+
+    with pytest.raises(InputFormatError, match="Unknown contract setting"):
+        run_pipeline(source, tmp_path / "out", contract_path=contract)

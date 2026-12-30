@@ -271,7 +271,7 @@ def test_cli_reports_database_errors_as_structured_failures(tmp_path, monkeypatc
     from pulsepipe.cli import main
     import pulsepipe.pipeline as pipeline
 
-    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10.00,PHP,web\\n")
+    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10.00,PHP,web\n")
     monkeypatch.setattr(
         "sys.argv",
         ["pulsepipe", "run", "--input", str(source), "--output-dir", str(tmp_path / "out")],

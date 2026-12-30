@@ -12,6 +12,7 @@ PulsePipe is a local, batch-oriented data pipeline. It demonstrates a repeatable
 - **Deduplicator** keeps the first valid occurrence of each normalized `record_id` in source order.
 - **DuckDB writer** replaces one batch's curated rows inside a transaction. Parameterized statements are used for data values.
 - **Profiler** computes accepted-record date bounds, per-currency amount minimum/maximum/average, and normalized source counts. It also counts missing required fields and quarantine reasons.
+- **Execution metrics** capture elapsed time for contract loading, input reading, validation/deduplication, DuckDB loading, and profiling, plus measured processing time and input throughput. Artifact serialization is explicitly excluded from this timing scope.
 - **Report writer** atomically replaces JSON report and JSONL quarantine files.
 
 ## Data flow

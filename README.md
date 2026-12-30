@@ -77,6 +77,11 @@ Supported input formats are `.csv`, `.json`, and `.jsonl`. JSON input may be an 
 5. **Load:** write the accepted batch to DuckDB in a transaction.
 6. **Report:** emit counts, totals, and deterministic quality metrics.
 
+## Engineering documentation
+
+- [Architecture and data flow](docs/ARCHITECTURE.md)
+- [Data contract and validation rules](docs/DATA_CONTRACT.md)
+
 ## Design boundaries
 
 - The pipeline is batch-oriented and runs locally.

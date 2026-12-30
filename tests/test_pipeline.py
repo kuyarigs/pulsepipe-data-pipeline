@@ -78,6 +78,15 @@ def test_json_lines_input(tmp_path):
     assert len(read_records(source)) == 2
 
 
+def test_jsonl_extension_is_supported(tmp_path):
+    source = tmp_path / "orders.jsonl"
+    source.write_text(
+        '{"record_id":"j1","customer_id":"c1","event_date":"2026-01-01","amount":"2.50","currency":"USD"}\\n',
+        encoding="utf-8",
+    )
+    assert len(read_records(source)) == 1
+
+
 def test_non_object_json_record_is_rejected(tmp_path):
     source = tmp_path / "orders.json"
     source.write_text('[{"record_id":"x"}, 4]', encoding="utf-8")

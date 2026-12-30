@@ -10,7 +10,7 @@ Initial portfolio release.
 
 ### Added
 - CSV, JSON, and JSONL ingestion for order-event records.
-- Required-field validation and normalization for identifiers, dates, decimal amounts, currency, and optional source.
+- Required-field validation and normalization for identifiers, dates, decimal amounts, currency, and optional source, including positive and negative DECIMAL(18,2) boundary checks.
 - Configurable validation policies through a JSON contract file.
 - Deterministic within-batch deduplication and explicit quarantine records with rejection reasons.
 - Transactional batch replacement in a local DuckDB database.

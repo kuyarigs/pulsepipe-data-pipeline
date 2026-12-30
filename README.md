@@ -13,6 +13,7 @@ PulsePipe is a small, reproducible Python data engineering project. It ingests C
 - Profile accepted data by date, currency, amount range, average, and source.
 - Report missing required fields and quarantine-reason counts.
 - Capture stage-level execution timings and input throughput in each batch report.
+- Provide a reproducible synthetic benchmark and automated dependency/static security scans.
 
 ## Current status
 
@@ -100,7 +101,7 @@ The timing scope deliberately excludes JSON report and quarantine artifact seria
 6. **Profile:** calculate accepted-record date range, per-currency amount minimum/maximum/average, and source distribution.
 7. **Report:** emit counts, totals, field-missing counts, quarantine-reason counts, and data-profile metrics.
 
-## Engineering documentation
+\n## Benchmarking and security checks\n\nRun a local synthetic benchmark after installing the package:\n\n```bash\npython scripts/benchmark.py --records 100000\n```\n\nThe benchmark generates temporary synthetic CSV data, runs the real pipeline, and prints environment details, accepted/quarantined counts, stage timings, and throughput. It does not write benchmark data into the repository. For meaningful comparisons, use similar hardware, Python versions, and record counts; GitHub-hosted runner results are indicative rather than stable performance guarantees.\n\nGitHub Actions also runs:\n\n- **pip-audit** to check installed dependencies for known vulnerabilities.\n- **Bandit** to scan application and benchmark Python code for common security issues.\n- **CodeQL** for Python static analysis.\n\nThe benchmark workflow is manually triggered from the Actions tab and accepts a record-count input.\n\n## Engineering documentation
 
 - [Architecture and data flow](docs/ARCHITECTURE.md)
 - [Data contract and validation rules](docs/DATA_CONTRACT.md)
@@ -125,7 +126,10 @@ The timing scope deliberately excludes JSON report and quarantine artifact seria
 │   └── pipeline.py
 ├── tests/
 │   └── test_pipeline.py
+├── scripts/benchmark.py
 ├── .github/workflows/ci.yml
+├── .github/workflows/security.yml
+├── .github/workflows/benchmark.yml
 ├── pyproject.toml
 └── README.md
 ```

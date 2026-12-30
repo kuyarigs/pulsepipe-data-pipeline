@@ -1,0 +1,38 @@
+name: Generate dependency lockfile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pulsepipe-lockfile
+  cancel-in-progress: false
+
+jobs:
+  lock:
+    name: Resolve and commit uv.lock
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Resolve dependencies
+        run: uv lock
+      - name: Commit lockfile when changed
+        run: |
+          if git diff --quiet -- uv.lock; then
+            echo "uv.lock is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uv.lock
+          git commit -m "build: add reproducible uv dependency lockfile"
+          git push origin HEAD:main

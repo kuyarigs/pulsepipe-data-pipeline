@@ -15,13 +15,14 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--input", required=True, help="CSV or JSON/JSONL input path")
     run.add_argument("--output-dir", default="output", help="directory for DuckDB and reports")
     run.add_argument("--batch-id", help="stable batch identifier; defaults to an input-content hash")
+    run.add_argument("--contract", help="optional JSON file overriding built-in order-event validation rules")
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     try:
-        report = run_pipeline(args.input, args.output_dir, args.batch_id)
+        report = run_pipeline(args.input, args.output_dir, args.batch_id, args.contract)
     except (InputFormatError, ValueError, OSError) as exc:
         print(f"pulsepipe: error: {exc}", file=sys.stderr)
         return 2

@@ -34,7 +34,8 @@ def test_pipeline_accepts_valid_records_and_quarantines_invalid_and_duplicate(tm
         {"currency": "PHP", "amount": "10.25", "records": 1}
     ]
 
-    quarantine = json.loads((tmp_path / "out" / "quarantine.jsonl").read_text())
+    quarantine_lines = (tmp_path / "out" / "quarantine.jsonl").read_text().splitlines()
+    quarantine = [json.loads(line) for line in quarantine_lines]
     assert len(quarantine) == 3
 
 

@@ -135,9 +135,9 @@ def _normalize_record(
     source = str(source_value).strip().lower() if source_value not in (None, "") else None
 
     if len(record_id) > contract["max_record_id_length"]:
-        errors.append("record_id: must be at most 128 characters")
+        errors.append(f"record_id: must be at most {contract['max_record_id_length']} characters")
     if len(customer_id) > contract["max_customer_id_length"]:
-        errors.append("customer_id: must be at most 128 characters")
+        errors.append(f"customer_id: must be at most {contract['max_customer_id_length']} characters")
     if len(currency) != 3 or not currency.isalpha() or currency not in contract["allowed_currencies"]:
         errors.append("currency: unsupported three-letter currency code")
 
@@ -320,6 +320,7 @@ def run_pipeline(
 
     report = {
         "batch_id": effective_batch_id,
+        "contract": contract,
         "input_file": source_path.name,
         "input_records": len(raw_records),
         "accepted_records": len(accepted),

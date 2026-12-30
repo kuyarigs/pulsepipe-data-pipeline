@@ -53,6 +53,8 @@ Run the sample batch:
 pulsepipe run --input data/sample_orders.csv --output-dir output --contract config/order-events.json
 ```
 
+Use `--log-level INFO` to emit structured JSON diagnostic events to stderr. The default `WARNING` level keeps normal command output quiet; the batch report remains JSON on stdout.
+
 The command creates:
 - `output/pulsepipe.duckdb` — analytical database.
 - `output/report.json` — batch-level quality summary, field-missing counts, quarantine diagnostics, and accepted-data profile.
@@ -67,7 +69,7 @@ python -m pytest
 ## CLI
 
 ```text
-pulsepipe run --input PATH [--output-dir DIR] [--batch-id ID] [--contract JSON_FILE]
+pulsepipe run --input PATH [--output-dir DIR] [--batch-id ID] [--contract JSON_FILE] [--log-level LEVEL]
 ```
 
 Supported input formats are `.csv`, `.json`, and `.jsonl`. JSON input may be an object or an array of objects; JSONL input contains one object per non-empty line. The output batch is replaced atomically within the DuckDB transaction for repeatable reruns.
@@ -116,7 +118,7 @@ GitHub Actions also runs:
 
 - **pip-audit** to check installed dependencies for known vulnerabilities.
 - **Bandit** to scan application and benchmark Python code for common security issues.
-- **CodeQL** for Python static analysis.
+- **Semgrep** for Python static security analysis.
 
 The benchmark workflow is manually triggered from the Actions tab and accepts a record-count input.
 

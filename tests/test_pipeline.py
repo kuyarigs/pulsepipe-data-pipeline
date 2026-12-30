@@ -171,6 +171,8 @@ def test_custom_contract_controls_currency_scale_and_negative_amounts(tmp_path):
     report = run_pipeline(source, tmp_path / "out", contract_path=contract)
     assert report["accepted_records"] == 2
     assert report["quarantined_records"] == 1
+    assert report["contract"]["amount_scale"] == 0
+    assert report["contract"]["allow_negative_amounts"] is True
     assert report["quarantine_reason_counts"] == {"amount": 1}
 
 

@@ -264,3 +264,28 @@ def test_cli_defaults_to_quiet_logs(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
     assert captured.err == ""
     assert json.loads(captured.out)["accepted_records"] == 1
+
+
+
+def test_cli_reports_database_errors_as_structured_failures(tmp_path, monkeypatch, capsys):
+    from pulsepipe.cli import main
+    import pulsepipe.pipeline as pipeline
+
+    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10.00,PHP,web\\n")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["pulsepipe", "run", "--input", str(source), "--output-dir", str(tmp_path / "out")],
+    )
+
+    def fail_database_connection(*args, **kwargs):
+        raise duckdb.IOException("database unavailable")
+
+    monkeypatch.setattr(pipeline.duckdb, "connect", fail_database_connection)
+
+    assert main() == 2
+    captured = capsys.readouterr()
+    assert "pulsepipe: error: database unavailable" in captured.err
+    log_events = [json.loads(line) for line in captured.err.splitlines() if line.startswith("{")]
+    assert log_events[-1]["event"] == "pipeline_failed"
+    assert log_events[-1]["level"] == "ERROR"
+    assert log_events[-1]["error_type"] == "IOException"

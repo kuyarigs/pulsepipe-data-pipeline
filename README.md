@@ -12,6 +12,7 @@ PulsePipe is a small, reproducible Python data engineering project. It ingests C
 - Demonstrate automated tests and continuous integration.
 - Profile accepted data by date, currency, amount range, average, and source.
 - Report missing required fields and quarantine-reason counts.
+- Capture stage-level execution timings and input throughput in each batch report.
 
 ## Current status
 
@@ -81,6 +82,13 @@ The built-in order-event schema remains fixed, while selected validation policie
 - `allow_negative_amounts`: boolean.
 
 Use `config/order-events.json` as the starter example. Run with `--contract config/order-events.json`. Unknown settings and invalid values are rejected before records are processed. This configures validation policy; it does not define arbitrary columns or database tables.
+
+
+## Execution metrics
+
+Each `report.json` includes an `execution_metrics` object with elapsed milliseconds for contract loading, input reading, validation/deduplication, DuckDB loading, and profiling. It also reports measured processing time and input records per second.
+
+The timing scope deliberately excludes JSON report and quarantine artifact serialization because those artifacts are written after the metrics are assembled. Throughput is a diagnostic measurement for a single local run, not a benchmark or service-level guarantee.
 
 ## Architecture
 

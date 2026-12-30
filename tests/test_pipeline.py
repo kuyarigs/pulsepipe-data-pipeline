@@ -293,8 +293,8 @@ def test_cli_reports_database_errors_as_structured_failures(tmp_path, monkeypatc
 def test_negative_amount_outside_decimal_range_is_quarantined(tmp_path):
     source = write_csv(
         tmp_path / "orders.csv",
-        "r1,c1,2026-01-01,-10.00,PHP,web\\n"
-        "r2,c2,2026-01-02,-10000000000000000.00,PHP,web\\n",
+        "r1,c1,2026-01-01,-10.00,PHP,web\n"
+        "r2,c2,2026-01-02,-10000000000000000.00,PHP,web\n",
     )
     contract = tmp_path / "contract.json"
     contract.write_text(json.dumps({"allow_negative_amounts": True}), encoding="utf-8")

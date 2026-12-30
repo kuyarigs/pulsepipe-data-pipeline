@@ -1,0 +1,107 @@
+# PulsePipe — Reproducible Data Engineering Pipeline
+
+PulsePipe is a small, reproducible Python data engineering project. It ingests CSV and JSON records, validates a defined schema, normalizes values, detects duplicates, quarantines invalid records, loads accepted data into DuckDB, and produces a data-quality report.
+
+## Project goals
+
+- Make each batch reproducible and inspectable.
+- Keep raw input separate from cleaned analytical output.
+- Reject invalid records with explicit reasons instead of silently dropping them.
+- Deduplicate deterministically.
+- Make repeated runs safe through a stable batch identifier and replaceable batch output.
+- Demonstrate automated tests and continuous integration.
+
+## Current status
+
+Initial implementation is in progress. The repository is a portfolio demonstration, not a production data platform.
+
+## Data contract
+
+Each input record represents an order event and must contain:
+
+| Field | Type | Rules |
+|---|---|---|
+| `record_id` | string | Required, non-empty after trimming |
+| `customer_id` | string | Required, non-empty after trimming |
+| `event_date` | date | Required, ISO format `YYYY-MM-DD` |
+| `amount` | decimal | Required, finite, non-negative |
+| `currency` | string | Required, normalized to uppercase three-letter code |
+
+Optional `source` is trimmed and normalized to lowercase. Unknown fields are retained in source input but are not loaded into the curated table.
+
+## Quick start
+
+Python 3.10 or newer is required.
+
+```bash
+python -m venv .venv
+# macOS/Linux
+source .venv/bin/activate
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+python -m pip install -e ".[dev]"
+```
+
+Run the sample batch:
+
+```bash
+pulsepipe run --input data/sample_orders.csv --output-dir output
+```
+
+The command creates:
+- `output/pulsepipe.duckdb` — analytical database.
+- `output/report.json` — batch-level quality summary.
+- `output/quarantine.jsonl` — rejected records with reasons.
+
+Run tests:
+
+```bash
+python -m pytest
+```
+
+## CLI
+
+```text
+pulsepipe run --input PATH [--output-dir DIR] [--batch-id ID]
+```
+
+Supported input formats are `.csv` and `.json`. JSON input may be either an array of objects or newline-delimited JSON (JSONL). The output batch is replaced atomically within the DuckDB transaction for repeatable reruns.
+
+## Architecture
+
+1. **Ingest:** read CSV, JSON array, or JSONL.
+2. **Validate:** enforce the data contract and collect field-level rejection reasons.
+3. **Normalize:** trim identifiers, normalize currency/source, and parse date and decimal values.
+4. **Deduplicate:** retain the first valid occurrence of each `record_id` in source order; later occurrences are quarantined.
+5. **Load:** write the accepted batch to DuckDB in a transaction.
+6. **Report:** emit counts, totals, and deterministic quality metrics.
+
+## Design boundaries
+
+- The pipeline is batch-oriented and runs locally.
+- The database is a local DuckDB file; concurrent distributed ingestion is out of scope.
+- Quarantine files can contain source values. Treat output directories as data-bearing and do not commit private or regulated data.
+- A batch ID identifies one logical run. Reusing it replaces that batch's curated rows, allowing a rerun without duplicate accumulation.
+- Amounts are stored as decimal values; no currency conversion is performed.
+
+## Repository layout
+
+```text
+.
+├── data/
+│   └── sample_orders.csv
+├── src/pulsepipe/
+│   ├── __init__.py
+│   ├── cli.py
+│   └── pipeline.py
+├── tests/
+│   └── test_pipeline.py
+├── .github/workflows/ci.yml
+├── pyproject.toml
+└── README.md
+```
+
+## License
+
+No license has been selected. All rights reserved unless and until the owner adds a license.

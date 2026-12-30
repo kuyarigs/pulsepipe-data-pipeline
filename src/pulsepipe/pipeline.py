@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import time
@@ -14,6 +15,8 @@ from typing import Any
 
 import duckdb
 
+
+logger = logging.getLogger(__name__)
 
 REQUIRED_FIELDS = ("record_id", "customer_id", "event_date", "amount", "currency")
 CURRENCIES = {"USD", "PHP", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD"}
@@ -234,6 +237,7 @@ def run_pipeline(
         raise ValueError("batch_id must contain 1 to 128 non-whitespace characters")
 
     raw_records = read_records(source_path)
+    logger.info("input_loaded", extra={"input_records": len(raw_records), "input_file": source_path.name})
     input_read_ms = (time.perf_counter() - input_started) * 1000
 
     validation_started = time.perf_counter()
@@ -258,6 +262,7 @@ def run_pipeline(
         seen_ids.add(record_id)
         accepted.append(normalized)
     validation_dedup_ms = (time.perf_counter() - validation_started) * 1000
+    logger.info("validation_completed", extra={"accepted_records": len(accepted), "quarantined_records": len(quarantine)})
 
     database_path = target_dir / "pulsepipe.duckdb"
     database_started = time.perf_counter()
@@ -297,6 +302,7 @@ def run_pipeline(
     finally:
         connection.close()
     database_load_ms = (time.perf_counter() - database_started) * 1000
+    logger.info("database_load_completed", extra={"database": database_path.name, "batch_id": effective_batch_id})
 
     profiling_started = time.perf_counter()
     duplicate_records = sum(
@@ -367,4 +373,5 @@ def run_pipeline(
     }
     _atomic_write_json(target_dir / "report.json", report)
     _atomic_write_jsonl(target_dir / "quarantine.jsonl", quarantine)
+    logger.info("batch_completed", extra={"batch_id": effective_batch_id, "accepted_records": len(accepted), "quarantined_records": len(quarantine), "quality_rate": report["quality_rate"]})
     return report

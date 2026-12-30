@@ -16,6 +16,14 @@ import duckdb
 
 REQUIRED_FIELDS = ("record_id", "customer_id", "event_date", "amount", "currency")
 CURRENCIES = {"USD", "PHP", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD"}
+DEFAULT_CONTRACT = {
+    "allowed_currencies": sorted(CURRENCIES),
+    "max_record_id_length": 128,
+    "max_customer_id_length": 128,
+    "amount_scale": 2,
+    "allow_negative_amounts": False,
+}
+CONTRACT_KEYS = set(DEFAULT_CONTRACT)
 TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS curated_orders (
     batch_id VARCHAR NOT NULL,
@@ -72,7 +80,46 @@ def read_records(path: Path) -> list[dict[str, Any]]:
     raise InputFormatError("Unsupported input extension; use .csv, .json, or .jsonl.")
 
 
-def _normalize_record(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+def load_contract(path: str | Path | None = None) -> dict[str, Any]:
+    """Load and validate optional JSON rules for the built-in order-event contract."""
+    contract = dict(DEFAULT_CONTRACT)
+    if path is not None:
+        contract_path = Path(path)
+        try:
+            supplied = json.loads(contract_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise InputFormatError(f"Cannot load contract file: {exc}") from exc
+        if not isinstance(supplied, dict):
+            raise InputFormatError("Contract configuration must be a JSON object.")
+        unknown = set(supplied) - CONTRACT_KEYS
+        if unknown:
+            raise InputFormatError(f"Unknown contract setting(s): {', '.join(sorted(unknown))}")
+        contract.update(supplied)
+
+    currencies = contract["allowed_currencies"]
+    if (
+        not isinstance(currencies, list)
+        or not currencies
+        or any(not isinstance(item, str) or len(item) != 3 or not item.isalpha() or item != item.upper()
+               for item in currencies)
+        or len(set(currencies)) != len(currencies)
+    ):
+        raise InputFormatError("allowed_currencies must be a non-empty list of unique uppercase three-letter codes.")
+    for key in ("max_record_id_length", "max_customer_id_length"):
+        value = contract[key]
+        if type(value) is not int or not 1 <= value <= 128:
+            raise InputFormatError(f"{key} must be an integer between 1 and 128.")
+    scale = contract["amount_scale"]
+    if type(scale) is not int or not 0 <= scale <= 2:
+        raise InputFormatError("amount_scale must be an integer between 0 and 2.")
+    if type(contract["allow_negative_amounts"]) is not bool:
+        raise InputFormatError("allow_negative_amounts must be true or false.")
+    return contract
+
+
+def _normalize_record(
+    raw: dict[str, Any], contract: dict[str, Any]
+) -> tuple[dict[str, Any] | None, list[str]]:
     errors: list[str] = []
     for field in REQUIRED_FIELDS:
         if field not in raw or raw[field] is None or str(raw[field]).strip() == "":
@@ -87,11 +134,11 @@ def _normalize_record(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, list[
     source_value = raw.get("source")
     source = str(source_value).strip().lower() if source_value not in (None, "") else None
 
-    if len(record_id) > 128:
+    if len(record_id) > contract["max_record_id_length"]:
         errors.append("record_id: must be at most 128 characters")
-    if len(customer_id) > 128:
+    if len(customer_id) > contract["max_customer_id_length"]:
         errors.append("customer_id: must be at most 128 characters")
-    if len(currency) != 3 or not currency.isalpha() or currency not in CURRENCIES:
+    if len(currency) != 3 or not currency.isalpha() or currency not in contract["allowed_currencies"]:
         errors.append("currency: unsupported three-letter currency code")
 
     try:
@@ -107,9 +154,9 @@ def _normalize_record(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, list[
         amount = Decimal(str(raw["amount"]).strip())
         if not amount.is_finite():
             raise InvalidOperation
-        if amount < 0:
+        if amount < 0 and not contract["allow_negative_amounts"]:
             errors.append("amount: must be non-negative")
-        if amount.as_tuple().exponent < -2:
+        if amount.as_tuple().exponent < -contract["amount_scale"]:
             errors.append("amount: supports at most two decimal places")
         if amount > Decimal("9999999999999999.99"):
             errors.append("amount: exceeds DECIMAL(18,2) range")
@@ -163,7 +210,12 @@ def _atomic_write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
             temporary_path.unlink()
 
 
-def run_pipeline(input_path: str | Path, output_dir: str | Path, batch_id: str | None = None) -> dict[str, Any]:
+def run_pipeline(
+    input_path: str | Path,
+    output_dir: str | Path,
+    batch_id: str | None = None,
+    contract_path: str | Path | None = None,
+) -> dict[str, Any]:
     """Run one deterministic batch and return its quality report."""
     source_path = Path(input_path)
     target_dir = Path(output_dir)
@@ -174,13 +226,14 @@ def run_pipeline(input_path: str | Path, output_dir: str | Path, batch_id: str |
     if not effective_batch_id.strip() or len(effective_batch_id) > 128:
         raise ValueError("batch_id must contain 1 to 128 non-whitespace characters")
 
+    contract = load_contract(contract_path)
     raw_records = read_records(source_path)
     accepted: list[dict[str, Any]] = []
     quarantine: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
     for index, raw in enumerate(raw_records, start=1):
-        normalized, errors = _normalize_record(raw)
+        normalized, errors = _normalize_record(raw, contract)
         if errors:
             quarantine.append({"row_number": index, "record": raw, "errors": errors})
             continue

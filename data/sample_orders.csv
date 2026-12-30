@@ -1,0 +1,8 @@
+record_id,customer_id,event_date,amount,currency,source
+ord-1001,cust-01,2026-12-01,125.50,PHP,Web
+ord-1002,cust-02,2026-12-02,89.00,PHP,Mobile
+ord-1003,cust-03,2026-12-02,45.25,USD,Partner
+ord-1002,cust-02,2026-12-02,89.00,PHP,Mobile
+ord-1004,cust-04,not-a-date,12.00,PHP,Web
+ord-1005,cust-05,2026-12-03,-3.00,PHP,Web
+ord-1006,cust-06,2026-12-04,70.00,XYZ,API

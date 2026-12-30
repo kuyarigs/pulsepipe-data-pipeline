@@ -289,3 +289,22 @@ def test_cli_reports_database_errors_as_structured_failures(tmp_path, monkeypatc
     assert log_events[-1]["event"] == "pipeline_failed"
     assert log_events[-1]["level"] == "ERROR"
     assert log_events[-1]["error_type"] == "IOException"
+
+def test_negative_amount_outside_decimal_range_is_quarantined(tmp_path):
+    source = write_csv(
+        tmp_path / "orders.csv",
+        "r1,c1,2026-01-01,-10.00,PHP,web\\n"
+        "r2,c2,2026-01-02,-10000000000000000.00,PHP,web\\n",
+    )
+    contract = tmp_path / "contract.json"
+    contract.write_text(json.dumps({"allow_negative_amounts": True}), encoding="utf-8")
+
+    report = run_pipeline(source, tmp_path / "out", contract_path=contract)
+
+    assert report["accepted_records"] == 1
+    assert report["quarantined_records"] == 1
+    assert report["quarantine_reason_counts"] == {"amount": 1}
+    assert report["totals_by_currency"] == [
+        {"currency": "PHP", "amount": "-10.00", "records": 1}
+    ]
+

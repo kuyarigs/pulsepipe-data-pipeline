@@ -6,6 +6,8 @@ import json
 import logging
 import sys
 
+import duckdb
+
 from pulsepipe.pipeline import InputFormatError, run_pipeline
 
 
@@ -16,7 +18,7 @@ class JsonLogFormatter(logging.Formatter):
             "level": record.levelname,
             "event": record.getMessage(),
         }
-        for key in ("input_records", "input_file", "accepted_records", "quarantined_records", "database", "batch_id", "quality_rate"):
+        for key in ("input_records", "input_file", "accepted_records", "quarantined_records", "database", "batch_id", "quality_rate", "error_type", "error_message"):
             if hasattr(record, key):
                 payload[key] = getattr(record, key)
         if record.exc_info:
@@ -46,7 +48,11 @@ def main() -> int:
     root_logger.setLevel(getattr(logging, args.log_level))
     try:
         report = run_pipeline(args.input, args.output_dir, args.batch_id, args.contract)
-    except (InputFormatError, ValueError, OSError) as exc:
+    except (InputFormatError, ValueError, OSError, duckdb.Error) as exc:
+        logging.getLogger(__name__).error(
+            "pipeline_failed",
+            extra={"error_type": type(exc).__name__, "error_message": str(exc)},
+        )
         print(f"pulsepipe: error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2))

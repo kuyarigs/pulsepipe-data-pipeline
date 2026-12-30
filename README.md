@@ -48,7 +48,7 @@ python -m pip install -e ".[dev]"
 Run the sample batch:
 
 ```bash
-pulsepipe run --input data/sample_orders.csv --output-dir output
+pulsepipe run --input data/sample_orders.csv --output-dir output --contract config/order-events.json
 ```
 
 The command creates:
@@ -65,10 +65,22 @@ python -m pytest
 ## CLI
 
 ```text
-pulsepipe run --input PATH [--output-dir DIR] [--batch-id ID]
+pulsepipe run --input PATH [--output-dir DIR] [--batch-id ID] [--contract JSON_FILE]
 ```
 
 Supported input formats are `.csv`, `.json`, and `.jsonl`. JSON input may be an object or an array of objects; JSONL input contains one object per non-empty line. The output batch is replaced atomically within the DuckDB transaction for repeatable reruns.
+
+## Configurable contract
+
+The built-in order-event schema remains fixed, while selected validation policies can be overridden with a JSON contract file:
+
+- `allowed_currencies`: non-empty list of unique uppercase three-letter codes.
+- `max_record_id_length`: integer from 1 to 128.
+- `max_customer_id_length`: integer from 1 to 128.
+- `amount_scale`: integer from 0 to 2 decimal places.
+- `allow_negative_amounts`: boolean.
+
+Use `config/order-events.json` as the starter example. Run with `--contract config/order-events.json`. Unknown settings and invalid values are rejected before records are processed. This configures validation policy; it does not define arbitrary columns or database tables.
 
 ## Architecture
 

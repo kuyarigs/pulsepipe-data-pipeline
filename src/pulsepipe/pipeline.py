@@ -222,7 +222,6 @@ def run_pipeline(
     contract_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run one deterministic batch and return its quality report."""
-    pipeline_started = time.perf_counter()
     source_path = Path(input_path)
     target_dir = Path(output_dir)
     target_dir.mkdir(parents=True, exist_ok=True)

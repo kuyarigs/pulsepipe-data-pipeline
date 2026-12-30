@@ -1,5 +1,8 @@
 # PulsePipe — Reproducible Data Engineering Pipeline
 
+[![CI](https://github.com/kuyarigs/pulsepipe-data-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/kuyarigs/pulsepipe-data-pipeline/actions/workflows/ci.yml)
+[![Security](https://github.com/kuyarigs/pulsepipe-data-pipeline/actions/workflows/security.yml/badge.svg)](https://github.com/kuyarigs/pulsepipe-data-pipeline/actions/workflows/security.yml)
+
 PulsePipe is a small, reproducible Python data engineering project. It ingests CSV and JSON records, validates a defined schema, normalizes values, detects duplicates, quarantines invalid records, loads accepted data into DuckDB, and produces a data-quality report.
 
 ## Project goals

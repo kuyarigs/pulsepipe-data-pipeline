@@ -11,7 +11,7 @@ One record represents one order event. `record_id` is the unique identifier with
 | `record_id` | String | Trimmed string | Required, 1–128 characters |
 | `customer_id` | String | Trimmed string | Required, 1–128 characters |
 | `event_date` | ISO date string | Python date / DuckDB DATE | Required, exact `YYYY-MM-DD` |
-| `amount` | Decimal-compatible value | Decimal / DECIMAL(18,2) | Finite, non-negative, max 2 decimal places |
+| `amount` | Decimal-compatible value | Decimal / DECIMAL(18,2) | Finite, within DECIMAL(18,2) range, precision controlled by `amount_scale`; negative values disabled by default |
 | `currency` | String | Uppercase string | One of USD, PHP, EUR, GBP, JPY, CAD, AUD, SGD |
 
 Optional:
@@ -27,7 +27,7 @@ The same `record_id` may appear in separate batch IDs. Cross-batch business-key 
 
 ## Numeric precision
 
-Amounts with more than two decimal places are rejected rather than rounded. Negative, infinite, NaN, non-numeric, and values outside DECIMAL(18,2) range are rejected.
+Amounts with more decimal places than the configured `amount_scale` are rejected rather than rounded. The default scale is 2; a contract may reduce it to 0 or 1. Negative amounts are rejected by default and are accepted only when `allow_negative_amounts` is true. Infinite, NaN, non-numeric, and values outside the positive or negative DECIMAL(18,2) range are always rejected.
 
 ## Currency totals
 

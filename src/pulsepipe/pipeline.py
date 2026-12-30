@@ -162,7 +162,8 @@ def _normalize_record(
             errors.append("amount: must be non-negative")
         if amount.as_tuple().exponent < -contract["amount_scale"]:
             errors.append("amount: supports at most two decimal places")
-        if amount > Decimal("9999999999999999.99"):
+        decimal_limit = Decimal("9999999999999999.99")
+        if amount > decimal_limit or amount < -decimal_limit:
             errors.append("amount: exceeds DECIMAL(18,2) range")
     except (InvalidOperation, ValueError, TypeError):
         amount = None

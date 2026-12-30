@@ -10,6 +10,8 @@ PulsePipe is a small, reproducible Python data engineering project. It ingests C
 - Deduplicate deterministically.
 - Make repeated runs safe through a stable batch identifier and replaceable batch output.
 - Demonstrate automated tests and continuous integration.
+- Profile accepted data by date, currency, amount range, average, and source.
+- Report missing required fields and quarantine-reason counts.
 
 ## Current status
 
@@ -51,7 +53,7 @@ pulsepipe run --input data/sample_orders.csv --output-dir output
 
 The command creates:
 - `output/pulsepipe.duckdb` — analytical database.
-- `output/report.json` — batch-level quality summary.
+- `output/report.json` — batch-level quality summary, field-missing counts, quarantine diagnostics, and accepted-data profile.
 - `output/quarantine.jsonl` — rejected records with reasons, one JSON object per line.
 
 Run tests:
@@ -75,7 +77,8 @@ Supported input formats are `.csv`, `.json`, and `.jsonl`. JSON input may be an 
 3. **Normalize:** trim identifiers, normalize currency/source, and parse date and decimal values.
 4. **Deduplicate:** retain the first valid occurrence of each `record_id` in source order; later occurrences are quarantined.
 5. **Load:** write the accepted batch to DuckDB in a transaction.
-6. **Report:** emit counts, totals, and deterministic quality metrics.
+6. **Profile:** calculate accepted-record date range, per-currency amount minimum/maximum/average, and source distribution.
+7. **Report:** emit counts, totals, field-missing counts, quarantine-reason counts, and data-profile metrics.
 
 ## Engineering documentation
 

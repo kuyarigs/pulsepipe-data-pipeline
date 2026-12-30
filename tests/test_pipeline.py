@@ -30,6 +30,14 @@ def test_pipeline_accepts_valid_records_and_quarantines_invalid_and_duplicate(tm
     assert report["quarantined_records"] == 3
     assert report["duplicate_records"] == 1
     assert report["quality_rate"] == 25.0
+    assert report["field_missing_counts"]["record_id"] == 0
+    assert report["quarantine_reason_counts"] == {"amount": 1, "event_date": 1, "record_id": 1}
+    assert report["profile"]["event_date_min"] == "2026-01-01"
+    assert report["profile"]["event_date_max"] == "2026-01-01"
+    assert report["profile"]["amounts_by_currency"]["PHP"] == {
+        "records": 1, "minimum": "10.25", "maximum": "10.25", "average": "10.25"
+    }
+    assert report["profile"]["records_by_source"] == {"web": 1}
     assert report["totals_by_currency"] == [
         {"currency": "PHP", "amount": "10.25", "records": 1}
     ]
@@ -110,3 +118,34 @@ def test_same_record_id_with_whitespace_is_duplicate(tmp_path):
     report = run_pipeline(source, tmp_path / "out")
     assert report["accepted_records"] == 1
     assert report["duplicate_records"] == 1
+
+
+
+def test_profile_groups_amounts_by_currency_and_source(tmp_path):
+    source = write_csv(
+        tmp_path / "orders.csv",
+        "r1,c1,2026-01-01,10.00,PHP,Web\n"
+        "r2,c2,2026-01-02,20.00,PHP,Mobile\n"
+        "r3,c3,2026-01-03,5.00,USD,\n",
+    )
+    report = run_pipeline(source, tmp_path / "out")
+
+    assert report["profile"]["amounts_by_currency"]["PHP"] == {
+        "records": 2, "minimum": "10.00", "maximum": "20.00", "average": "15.00"
+    }
+    assert report["profile"]["amounts_by_currency"]["USD"] == {
+        "records": 1, "minimum": "5.00", "maximum": "5.00", "average": "5.00"
+    }
+    assert report["profile"]["records_by_source"] == {
+        "(missing)": 1, "mobile": 1, "web": 1
+    }
+
+
+def test_empty_input_has_complete_quality_rate_and_empty_profile(tmp_path):
+    source = write_csv(tmp_path / "orders.csv", "")
+    report = run_pipeline(source, tmp_path / "out")
+
+    assert report["input_records"] == 0
+    assert report["quality_rate"] == 100.0
+    assert report["profile"]["amounts_by_currency"] == {}
+    assert report["profile"]["records_by_source"] == {}

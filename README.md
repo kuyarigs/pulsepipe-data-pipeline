@@ -126,6 +126,8 @@ The benchmark workflow is manually triggered from the Actions tab and accepts a 
 
 - [Architecture and data flow](docs/ARCHITECTURE.md)
 - [Data contract and validation rules](docs/DATA_CONTRACT.md)
+- [Release and maintenance guide](docs/RELEASE.md)
+- [Changelog](CHANGELOG.md)
 
 ## Design boundaries
 
@@ -148,6 +150,11 @@ The benchmark workflow is manually triggered from the Actions tab and accepts a 
 ├── tests/
 │   └── test_pipeline.py
 ├── scripts/benchmark.py
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DATA_CONTRACT.md
+│   └── RELEASE.md
+├── CHANGELOG.md
 ├── .github/workflows/ci.yml
 ├── .github/workflows/security.yml
 ├── .github/workflows/benchmark.yml

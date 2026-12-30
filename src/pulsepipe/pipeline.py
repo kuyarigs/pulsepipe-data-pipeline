@@ -95,7 +95,10 @@ def _normalize_record(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, list[
         errors.append("currency: unsupported three-letter currency code")
 
     try:
-        event_date = date.fromisoformat(str(raw["event_date"]).strip())
+        date_text = str(raw["event_date"]).strip()
+        event_date = date.fromisoformat(date_text)
+        if event_date.isoformat() != date_text:
+            raise ValueError("date must use YYYY-MM-DD")
     except (ValueError, TypeError):
         event_date = None
         errors.append("event_date: must be a valid ISO date (YYYY-MM-DD)")
@@ -153,7 +156,7 @@ def _atomic_write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
         ) as handle:
             temporary_path = Path(handle.name)
             for record in records:
-                handle.write(json.dumps(record, default=str, sort_keys=True) + "\\n")
+                handle.write(json.dumps(record, default=str, sort_keys=True) + "\n")
         os.replace(temporary_path, path)
     finally:
         if temporary_path is not None and temporary_path.exists():

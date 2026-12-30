@@ -228,3 +228,39 @@ def test_execution_metrics_handle_empty_input(tmp_path):
     report = run_pipeline(source, tmp_path / "out")
 
     assert report["execution_metrics"]["input_records_per_second"] == 0.0
+
+
+
+def test_cli_emits_structured_logs_to_stderr_and_json_report_to_stdout(tmp_path, monkeypatch, capsys):
+    from pulsepipe.cli import main
+
+    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10.00,PHP,web\n")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["pulsepipe", "run", "--input", str(source), "--output-dir", str(tmp_path / "out"), "--log-level", "INFO"],
+    )
+
+    assert main() == 0
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    log_events = [json.loads(line) for line in captured.err.splitlines()]
+
+    assert report["accepted_records"] == 1
+    assert any(event["event"] == "input_loaded" for event in log_events)
+    assert any(event["event"] == "batch_completed" for event in log_events)
+    assert all("level" in event and "timestamp" in event for event in log_events)
+
+
+def test_cli_defaults_to_quiet_logs(tmp_path, monkeypatch, capsys):
+    from pulsepipe.cli import main
+
+    source = write_csv(tmp_path / "orders.csv", "r1,c1,2026-01-01,10.00,PHP,web\n")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["pulsepipe", "run", "--input", str(source), "--output-dir", str(tmp_path / "out")],
+    )
+
+    assert main() == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert json.loads(captured.out)["accepted_records"] == 1

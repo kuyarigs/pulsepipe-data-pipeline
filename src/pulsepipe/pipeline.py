@@ -233,17 +233,54 @@ def run_pipeline(input_path: str | Path, output_dir: str | Path, batch_id: str |
     finally:
         connection.close()
 
+    duplicate_records = sum(
+        any("duplicate within batch" in reason for reason in item["errors"])
+        for item in quarantine
+    )
+    missing_fields = {
+        field: sum(
+            1 for record in raw_records
+            if field not in record or record[field] is None or str(record[field]).strip() == ""
+        )
+        for field in REQUIRED_FIELDS
+    }
+    reason_counts: dict[str, int] = {}
+    for item in quarantine:
+        for reason in item["errors"]:
+            category = reason.split(":", 1)[0]
+            reason_counts[category] = reason_counts.get(category, 0) + 1
+
+    amount_profiles: dict[str, dict[str, Any]] = {}
+    for currency in sorted({row["currency"] for row in accepted}):
+        values = [row["amount"] for row in accepted if row["currency"] == currency]
+        amount_profiles[currency] = {
+            "records": len(values),
+            "minimum": format(min(values), ".2f"),
+            "maximum": format(max(values), ".2f"),
+            "average": format(sum(values) / len(values), ".2f"),
+        }
+
+    source_counts: dict[str, int] = {}
+    for row in accepted:
+        source_name = row["source"] if row["source"] is not None else "(missing)"
+        source_counts[source_name] = source_counts.get(source_name, 0) + 1
+
     report = {
         "batch_id": effective_batch_id,
         "input_file": source_path.name,
         "input_records": len(raw_records),
         "accepted_records": len(accepted),
         "quarantined_records": len(quarantine),
-        "duplicate_records": sum(
-            any("duplicate within batch" in reason for reason in item["errors"])
-            for item in quarantine
-        ),
+        "duplicate_records": duplicate_records,
         "quality_rate": round((len(accepted) / len(raw_records)) * 100, 2) if raw_records else 100.0,
+        "field_missing_counts": missing_fields,
+        "quarantine_reason_counts": dict(sorted(reason_counts.items())),
+        "profile": {
+            "event_date_min": min((row["event_date"] for row in accepted), default=None),
+            "event_date_max": max((row["event_date"] for row in accepted), default=None),
+            "amounts_by_currency": amount_profiles,
+            "records_by_source": dict(sorted(source_counts.items())),
+        },
         "totals_by_currency": [
             {"currency": row[0], "amount": row[1], "records": row[2]} for row in totals
         ],

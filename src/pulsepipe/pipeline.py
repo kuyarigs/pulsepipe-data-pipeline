@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -217,17 +218,25 @@ def run_pipeline(
     contract_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run one deterministic batch and return its quality report."""
+    pipeline_started = time.perf_counter()
     source_path = Path(input_path)
     target_dir = Path(output_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
 
+    contract_started = time.perf_counter()
+    contract = load_contract(contract_path)
+    contract_load_ms = (time.perf_counter() - contract_started) * 1000
+
+    input_started = time.perf_counter()
     raw_bytes = source_path.read_bytes()
     effective_batch_id = batch_id or hashlib.sha256(raw_bytes).hexdigest()[:16]
     if not effective_batch_id.strip() or len(effective_batch_id) > 128:
         raise ValueError("batch_id must contain 1 to 128 non-whitespace characters")
 
-    contract = load_contract(contract_path)
     raw_records = read_records(source_path)
+    input_read_ms = (time.perf_counter() - input_started) * 1000
+
+    validation_started = time.perf_counter()
     accepted: list[dict[str, Any]] = []
     quarantine: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
@@ -248,8 +257,10 @@ def run_pipeline(
             continue
         seen_ids.add(record_id)
         accepted.append(normalized)
+    validation_dedup_ms = (time.perf_counter() - validation_started) * 1000
 
     database_path = target_dir / "pulsepipe.duckdb"
+    database_started = time.perf_counter()
     connection = duckdb.connect(str(database_path))
     try:
         connection.execute(TABLE_SQL)
@@ -285,7 +296,9 @@ def run_pipeline(
         ).fetchall()
     finally:
         connection.close()
+    database_load_ms = (time.perf_counter() - database_started) * 1000
 
+    profiling_started = time.perf_counter()
     duplicate_records = sum(
         any("duplicate within batch" in reason for reason in item["errors"])
         for item in quarantine
@@ -318,8 +331,20 @@ def run_pipeline(
         source_name = row["source"] if row["source"] is not None else "(missing)"
         source_counts[source_name] = source_counts.get(source_name, 0) + 1
 
+    profiling_ms = (time.perf_counter() - profiling_started) * 1000
+    measured_processing_ms = (contract_load_ms + input_read_ms + validation_dedup_ms + database_load_ms + profiling_ms)
     report = {
         "batch_id": effective_batch_id,
+        "execution_metrics": {
+            "contract_load_ms": round(contract_load_ms, 3),
+            "input_read_ms": round(input_read_ms, 3),
+            "validation_dedup_ms": round(validation_dedup_ms, 3),
+            "database_load_ms": round(database_load_ms, 3),
+            "profiling_ms": round(profiling_ms, 3),
+            "measured_processing_ms": round(measured_processing_ms, 3),
+            "input_records_per_second": round(len(raw_records) / (measured_processing_ms / 1000), 2) if measured_processing_ms > 0 else 0.0,
+            "timing_scope": "Measured stages exclude JSON report and quarantine artifact serialization.",
+        },
         "contract": contract,
         "input_file": source_path.name,
         "input_records": len(raw_records),

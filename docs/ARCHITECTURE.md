@@ -11,6 +11,7 @@ PulsePipe is a local, batch-oriented data pipeline. It demonstrates a repeatable
 - **Validator/normalizer (`_normalize_record`)** applies required-field, length, date, decimal, and currency rules. It returns normalized values or explicit rejection reasons.
 - **Deduplicator** keeps the first valid occurrence of each normalized `record_id` in source order.
 - **DuckDB writer** replaces one batch's curated rows inside a transaction. Parameterized statements are used for data values.
+- **Profiler** computes accepted-record date bounds, per-currency amount minimum/maximum/average, and normalized source counts. It also counts missing required fields and quarantine reasons.
 - **Report writer** atomically replaces JSON report and JSONL quarantine files.
 
 ## Data flow

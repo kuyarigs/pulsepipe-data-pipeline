@@ -32,3 +32,29 @@ Amounts with more than two decimal places are rejected rather than rounded. Nega
 ## Currency totals
 
 Amounts are grouped by currency. PulsePipe does not convert or sum different currencies into a common unit.
+
+## Configurable validation policy
+
+The order-event field layout and DuckDB table remain fixed. An optional JSON contract file can adjust these validation settings:
+
+| Setting | Type | Default | Constraints |
+|---|---|---|---|
+| `allowed_currencies` | array of strings | USD, PHP, EUR, GBP, JPY, CAD, AUD, SGD | Non-empty, unique uppercase three-letter codes |
+| `max_record_id_length` | integer | 128 | 1–128 |
+| `max_customer_id_length` | integer | 128 | 1–128 |
+| `amount_scale` | integer | 2 | 0–2 decimal places |
+| `allow_negative_amounts` | boolean | false | true or false |
+
+Example configuration:
+
+```json
+{
+  "allowed_currencies": ["PHP", "USD"],
+  "max_record_id_length": 64,
+  "max_customer_id_length": 64,
+  "amount_scale": 2,
+  "allow_negative_amounts": false
+}
+```
+
+Pass the file using `pulsepipe run --input data.csv --contract contract.json`. Unknown keys and invalid values fail with a clear configuration error. These settings customize validation for the existing order-event schema; arbitrary field definitions and dynamic database schemas are not currently supported.

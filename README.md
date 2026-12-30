@@ -63,11 +63,34 @@ The command creates:
 - `output/report.json` — batch-level quality summary, field-missing counts, quarantine diagnostics, and accepted-data profile.
 - `output/quarantine.jsonl` — rejected records with reasons, one JSON object per line.
 
-Run tests:
+Run tests and lint checks:
 
 ```bash
 python -m pytest
+python -m ruff check .
+python -m ruff format .  # apply the configured formatter
 ```
+
+## Containerized development
+
+Build and verify the production container:
+
+```bash
+docker build -t pulsepipe:local .
+docker run --rm pulsepipe:local --help
+```
+
+Run the sample batch with the input mounted read-only and output persisted on the host:
+
+```bash
+mkdir -p output
+docker run --rm \\
+  -v "$PWD/data:/data:ro" \\
+  -v "$PWD/output:/output" \\
+  pulsepipe:local run --input /data/sample_orders.csv --output-dir /output --contract /app/config/order-events.json
+```
+
+The repository also includes a VS Code Dev Container definition under `.devcontainer/` for a consistent Python development environment.
 
 ## CLI
 

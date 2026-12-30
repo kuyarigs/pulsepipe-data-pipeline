@@ -276,8 +276,8 @@ def run_pipeline(input_path: str | Path, output_dir: str | Path, batch_id: str |
         "field_missing_counts": missing_fields,
         "quarantine_reason_counts": dict(sorted(reason_counts.items())),
         "profile": {
-            "event_date_min": min((row["event_date"] for row in accepted), default=None),
-            "event_date_max": max((row["event_date"] for row in accepted), default=None),
+            "event_date_min": min((row["event_date"] for row in accepted), default=None).isoformat() if accepted else None,
+            "event_date_max": max((row["event_date"] for row in accepted), default=None).isoformat() if accepted else None,
             "amounts_by_currency": amount_profiles,
             "records_by_source": dict(sorted(source_counts.items())),
         },

@@ -1,0 +1,7 @@
+{
+  "allowed_currencies": ["USD", "PHP", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD"],
+  "max_record_id_length": 128,
+  "max_customer_id_length": 128,
+  "amount_scale": 2,
+  "allow_negative_amounts": false
+}

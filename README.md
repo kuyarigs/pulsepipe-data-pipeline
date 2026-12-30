@@ -52,7 +52,7 @@ pulsepipe run --input data/sample_orders.csv --output-dir output
 The command creates:
 - `output/pulsepipe.duckdb` — analytical database.
 - `output/report.json` — batch-level quality summary.
-- `output/quarantine.jsonl` — rejected records with reasons.
+- `output/quarantine.jsonl` — rejected records with reasons, one JSON object per line.
 
 Run tests:
 
@@ -66,7 +66,7 @@ python -m pytest
 pulsepipe run --input PATH [--output-dir DIR] [--batch-id ID]
 ```
 
-Supported input formats are `.csv` and `.json`. JSON input may be either an array of objects or newline-delimited JSON (JSONL). The output batch is replaced atomically within the DuckDB transaction for repeatable reruns.
+Supported input formats are `.csv`, `.json`, and `.jsonl`. JSON input may be an object or an array of objects; JSONL input contains one object per non-empty line. The output batch is replaced atomically within the DuckDB transaction for repeatable reruns.
 
 ## Architecture
 

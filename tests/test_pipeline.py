@@ -192,3 +192,39 @@ def test_unknown_contract_setting_is_rejected(tmp_path):
 
     with pytest.raises(InputFormatError, match="Unknown contract setting"):
         run_pipeline(source, tmp_path / "out", contract_path=contract)
+
+
+
+def test_execution_metrics_include_stage_timings_and_throughput(tmp_path):
+    source = write_csv(
+        tmp_path / "orders.csv",
+        "r1,c1,2026-01-01,10.00,PHP,web\n"
+        "r2,c2,2026-01-02,20.00,PHP,web\n",
+    )
+    report = run_pipeline(source, tmp_path / "out")
+    metrics = report["execution_metrics"]
+
+    expected_stages = (
+        "contract_load_ms",
+        "input_read_ms",
+        "validation_dedup_ms",
+        "database_load_ms",
+        "profiling_ms",
+        "measured_processing_ms",
+    )
+    for stage in expected_stages:
+        assert isinstance(metrics[stage], (int, float))
+        assert metrics[stage] >= 0
+
+    assert metrics["measured_processing_ms"] >= sum(
+        metrics[key] for key in expected_stages[:-1]
+    ) - 0.01
+    assert metrics["input_records_per_second"] > 0
+    assert "exclude JSON report" in metrics["timing_scope"]
+
+
+def test_execution_metrics_handle_empty_input(tmp_path):
+    source = write_csv(tmp_path / "orders.csv", "")
+    report = run_pipeline(source, tmp_path / "out")
+
+    assert report["execution_metrics"]["input_records_per_second"] == 0.0

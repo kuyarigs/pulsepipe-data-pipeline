@@ -1,0 +1,234 @@
+"""Input ingestion, data-contract validation, deduplication, and DuckDB loading."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import os
+import tempfile
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, Iterable
+
+import duckdb
+
+
+REQUIRED_FIELDS = ("record_id", "customer_id", "event_date", "amount", "currency")
+CURRENCIES = {"USD", "PHP", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD"}
+TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS curated_orders (
+    batch_id VARCHAR NOT NULL,
+    record_id VARCHAR NOT NULL,
+    customer_id VARCHAR NOT NULL,
+    event_date DATE NOT NULL,
+    amount DECIMAL(18, 2) NOT NULL,
+    currency VARCHAR NOT NULL,
+    source VARCHAR
+)
+"""
+
+
+class InputFormatError(ValueError):
+    """Raised when an input file cannot be parsed as a supported record collection."""
+
+
+def read_records(path: Path) -> list[dict[str, Any]]:
+    """Read CSV, JSON array, or JSON Lines as a list of objects."""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".csv":
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                return [dict(row) for row in csv.DictReader(handle)]
+        if suffix == ".json":
+            text = path.read_text(encoding="utf-8")
+            if not text.strip():
+                return []
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError:
+                records = []
+                for line_number, line in enumerate(text.splitlines(), start=1):
+                    if not line.strip():
+                        continue
+                    try:
+                        records.append(json.loads(line))
+                    except json.JSONDecodeError as exc:
+                        raise InputFormatError(
+                            f"Invalid JSON on line {line_number}: {exc.msg}"
+                        ) from exc
+                payload = records
+            if isinstance(payload, dict):
+                payload = [payload]
+            if not isinstance(payload, list):
+                raise InputFormatError("JSON input must be an object, array, or JSONL records.")
+            if any(not isinstance(item, dict) for item in payload):
+                raise InputFormatError("Every JSON record must be an object.")
+            return payload
+    except UnicodeDecodeError as exc:
+        raise InputFormatError("Input must be UTF-8 encoded.") from exc
+    except OSError as exc:
+        raise InputFormatError(f"Cannot read input file: {exc}") from exc
+    raise InputFormatError("Unsupported input extension; use .csv or .json.")
+
+
+def _normalize_record(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+    errors: list[str] = []
+    for field in REQUIRED_FIELDS:
+        if field not in raw or raw[field] is None or str(raw[field]).strip() == "":
+            errors.append(f"{field}: required")
+
+    if errors:
+        return None, errors
+
+    record_id = str(raw["record_id"]).strip()
+    customer_id = str(raw["customer_id"]).strip()
+    currency = str(raw["currency"]).strip().upper()
+    source_value = raw.get("source")
+    source = str(source_value).strip().lower() if source_value not in (None, "") else None
+
+    if len(record_id) > 128:
+        errors.append("record_id: must be at most 128 characters")
+    if len(customer_id) > 128:
+        errors.append("customer_id: must be at most 128 characters")
+    if len(currency) != 3 or not currency.isalpha() or currency not in CURRENCIES:
+        errors.append("currency: unsupported three-letter currency code")
+
+    try:
+        event_date = date.fromisoformat(str(raw["event_date"]).strip())
+    except (ValueError, TypeError):
+        event_date = None
+        errors.append("event_date: must be a valid ISO date (YYYY-MM-DD)")
+
+    try:
+        amount = Decimal(str(raw["amount"]).strip())
+        if not amount.is_finite():
+            raise InvalidOperation
+        if amount < 0:
+            errors.append("amount: must be non-negative")
+        if amount.as_tuple().exponent < -2:
+            errors.append("amount: supports at most two decimal places")
+        if amount > Decimal("9999999999999999.99"):
+            errors.append("amount: exceeds DECIMAL(18,2) range")
+    except (InvalidOperation, ValueError, TypeError):
+        amount = None
+        errors.append("amount: must be a finite decimal number")
+
+    if errors:
+        return None, errors
+
+    return {
+        "record_id": record_id,
+        "customer_id": customer_id,
+        "event_date": event_date,
+        "amount": amount,
+        "currency": currency,
+        "source": source,
+    }, []
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=path.parent, delete=False
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(payload, handle, indent=2, default=str, sort_keys=True)
+            handle.write("\n")
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
+def run_pipeline(input_path: str | Path, output_dir: str | Path, batch_id: str | None = None) -> dict[str, Any]:
+    """Run one deterministic batch and return its quality report."""
+    source_path = Path(input_path)
+    target_dir = Path(output_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_bytes = source_path.read_bytes()
+    effective_batch_id = batch_id or hashlib.sha256(raw_bytes).hexdigest()[:16]
+    if not effective_batch_id.strip() or len(effective_batch_id) > 128:
+        raise ValueError("batch_id must contain 1 to 128 non-whitespace characters")
+
+    raw_records = read_records(source_path)
+    accepted: list[dict[str, Any]] = []
+    quarantine: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    for index, raw in enumerate(raw_records, start=1):
+        normalized, errors = _normalize_record(raw)
+        if errors:
+            quarantine.append({"row_number": index, "record": raw, "errors": errors})
+            continue
+        assert normalized is not None
+        record_id = normalized["record_id"]
+        if record_id in seen_ids:
+            quarantine.append({
+                "row_number": index,
+                "record": raw,
+                "errors": [f"record_id: duplicate within batch ({record_id})"],
+            })
+            continue
+        seen_ids.add(record_id)
+        accepted.append(normalized)
+
+    database_path = target_dir / "pulsepipe.duckdb"
+    connection = duckdb.connect(str(database_path))
+    try:
+        connection.execute(TABLE_SQL)
+        connection.execute("BEGIN TRANSACTION")
+        try:
+            connection.execute("DELETE FROM curated_orders WHERE batch_id = ?", [effective_batch_id])
+            if accepted:
+                connection.executemany(
+                    """INSERT INTO curated_orders
+                    (batch_id, record_id, customer_id, event_date, amount, currency, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        (
+                            effective_batch_id,
+                            row["record_id"],
+                            row["customer_id"],
+                            row["event_date"],
+                            row["amount"],
+                            row["currency"],
+                            row["source"],
+                        )
+                        for row in accepted
+                    ],
+                )
+            connection.execute("COMMIT")
+        except Exception:
+            connection.execute("ROLLBACK")
+            raise
+        totals = connection.execute(
+            "SELECT currency, CAST(SUM(amount) AS VARCHAR), COUNT(*) "
+            "FROM curated_orders WHERE batch_id = ? GROUP BY currency ORDER BY currency",
+            [effective_batch_id],
+        ).fetchall()
+    finally:
+        connection.close()
+
+    report = {
+        "batch_id": effective_batch_id,
+        "input_file": source_path.name,
+        "input_records": len(raw_records),
+        "accepted_records": len(accepted),
+        "quarantined_records": len(quarantine),
+        "duplicate_records": sum(
+            any("duplicate within batch" in reason for reason in item["errors"])
+            for item in quarantine
+        ),
+        "quality_rate": round((len(accepted) / len(raw_records)) * 100, 2) if raw_records else 100.0,
+        "totals_by_currency": [
+            {"currency": row[0], "amount": row[1], "records": row[2]} for row in totals
+        ],
+        "database": database_path.name,
+    }
+    _atomic_write_json(target_dir / "report.json", report)
+    _atomic_write_json(target_dir / "quarantine.jsonl", quarantine)
+    return report

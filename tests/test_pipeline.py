@@ -156,7 +156,7 @@ def test_custom_contract_controls_currency_scale_and_negative_amounts(tmp_path):
     source = write_csv(
         tmp_path / "orders.csv",
         "r1,c1,2026-01-01,10,PHP,web\n"
-        "r2,c2,2026-01-02,-2,USD,web\n"
+        "r2,c2,2026-01-02,-2,PHP,web\n"
         "r3,c3,2026-01-03,1.25,PHP,web\n",
     )
     contract = tmp_path / "contract.json"

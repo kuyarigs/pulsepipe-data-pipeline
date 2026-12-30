@@ -310,3 +310,60 @@ def test_negative_amount_outside_decimal_range_is_quarantined(tmp_path):
         {"currency": "PHP", "amount": "-10.00", "records": 1}
     ]
 
+
+
+def test_json_object_input_is_accepted(tmp_path):
+    source = tmp_path / "single.json"
+    source.write_text(
+        json.dumps({
+            "record_id": "single-1",
+            "customer_id": "customer-1",
+            "event_date": "2026-02-01",
+            "amount": "12.50",
+            "currency": "PHP",
+        }),
+        encoding="utf-8",
+    )
+
+    report = run_pipeline(source, tmp_path / "out", batch_id="json-object")
+
+    assert report["input_records"] == 1
+    assert report["accepted_records"] == 1
+    assert report["quarantined_records"] == 0
+
+
+def test_malformed_jsonl_reports_the_correct_line_number(tmp_path):
+    source = tmp_path / "orders.jsonl"
+    source.write_text(
+        '{"record_id":"j1","customer_id":"c1","event_date":"2026-01-01","amount":"1.00","currency":"PHP"}\\n'
+        '{"record_id": "j2", invalid json}\\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(InputFormatError, match="Invalid JSON on line 2"):
+        read_records(source)
+
+
+def test_batches_are_isolated_in_the_same_database(tmp_path):
+    first = write_csv(
+        tmp_path / "first.csv",
+        "r1,c1,2026-01-01,10.00,PHP,web\\n",
+    )
+    second = write_csv(
+        tmp_path / "second.csv",
+        "r2,c2,2026-01-02,20.00,PHP,mobile\\n",
+    )
+    output = tmp_path / "out"
+
+    run_pipeline(first, output, "batch-one")
+    run_pipeline(second, output, "batch-two")
+
+    connection = duckdb.connect(str(output / "pulsepipe.duckdb"), read_only=True)
+    try:
+        rows = connection.execute(
+            "SELECT batch_id, record_id FROM curated_orders ORDER BY batch_id"
+        ).fetchall()
+    finally:
+        connection.close()
+
+    assert rows == [("batch-one", "r1"), ("batch-two", "r2")]

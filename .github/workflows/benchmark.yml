@@ -1,0 +1,29 @@
+name: PulsePipe Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      records:
+        description: Number of synthetic records
+        required: true
+        default: "100000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package
+        run: python -m pip install .
+      - name: Run synthetic benchmark
+        run: python scripts/benchmark.py --records "${{ inputs.records }}"

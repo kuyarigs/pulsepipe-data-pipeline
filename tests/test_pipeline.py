@@ -174,6 +174,8 @@ def test_custom_contract_controls_currency_scale_and_negative_amounts(tmp_path):
     assert report["contract"]["amount_scale"] == 0
     assert report["contract"]["allow_negative_amounts"] is True
     assert report["quarantine_reason_counts"] == {"amount": 1}
+    quarantined = json.loads((tmp_path / "out" / "quarantine.jsonl").read_text().splitlines()[0])
+    assert "supports at most 0 decimal place(s)" in quarantined["errors"][0]
 
 
 def test_invalid_contract_setting_is_rejected(tmp_path):

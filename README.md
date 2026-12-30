@@ -13,7 +13,7 @@ PulsePipe is a small, reproducible Python data engineering project. It ingests C
 
 ## Current status
 
-Initial implementation is in progress. The repository is a portfolio demonstration, not a production data platform.
+Initial implementation is complete and the test suite has passed on Python 3.10, 3.11, 3.12, and 3.13 in GitHub Actions. The repository is a portfolio demonstration, not a production data platform.
 
 ## Data contract
 
